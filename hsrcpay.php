@@ -4,7 +4,7 @@
  * Plugin URI:        https://github.com/hsrcpay/wp-plugin
  * Description:       Accept payments with HSRC Pay: payment links on any WordPress site and a WooCommerce payment method.
  * x-release-please-start-version
- * Version:           0.1.0
+ * Version:           0.1.1
  * x-release-please-end
  * Requires at least: 6.5
  * Requires PHP:      8.1
@@ -23,7 +23,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('HSRCPAY_WP_VERSION', '0.1.0'); // x-release-please-version
+define('HSRCPAY_WP_VERSION', '0.1.1'); // x-release-please-version
 define('HSRCPAY_WP_FILE', __FILE__);
 define('HSRCPAY_WP_DIR', plugin_dir_path(__FILE__));
 define('HSRCPAY_WP_URL', plugin_dir_url(__FILE__));

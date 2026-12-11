@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/hsrcpay/wp-plugin/compare/v0.1.0...v0.1.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* give the plugin its own Plugin URI, separate from the Author URI ([#5](https://github.com/hsrcpay/wp-plugin/issues/5)) ([b9cb536](https://github.com/hsrcpay/wp-plugin/commit/b9cb536440baf3159659ba7f21719801f6024a50))
+
 ## 0.1.0 (2026-12-11)
 
 
