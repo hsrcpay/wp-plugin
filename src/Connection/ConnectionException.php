@@ -11,4 +11,10 @@ final class ConnectionException extends \RuntimeException
     {
         parent::__construct($message, 0, $previous);
     }
+
+    /** Wraps an SDK error; its message comes from the API, so it is escaped for display. */
+    public static function from(\Throwable $error): self
+    {
+        return new self(esc_html($error->getMessage()), $error);
+    }
 }

@@ -23,7 +23,8 @@ sed -i.bak "s/^Stable tag: .*/Stable tag: ${VERSION}/" "$BUILD/readme.txt" && rm
 
 cd "$BUILD"
 composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
-rm -rf bin composer.json composer.lock
+# composer.json stays next to vendor/: WordPress.org asks for it so reviewers can see where vendor/ comes from.
+rm -rf bin composer.lock
 find . -name '.DS_Store' -delete
 
 cd "$ROOT/build"

@@ -33,10 +33,12 @@ final class Money
         $digits = self::digits($currency);
         $text = \is_float($amount) ? number_format($amount, $digits, '.', '') : trim((string) $amount);
         if (1 !== preg_match('/^(\d+)(?:\.(\d+))?$/', $text, $parts)) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- internal error, logged and never printed; this class runs without WordPress in tests.
             throw new \InvalidArgumentException("Invalid amount: {$text}");
         }
         $fraction = rtrim($parts[2] ?? '', '0');
         if (\strlen($fraction) > $digits) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- internal error, logged and never printed; this class runs without WordPress in tests.
             throw new \InvalidArgumentException("{$text} has more decimals than {$currency} allows");
         }
 

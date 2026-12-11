@@ -49,7 +49,8 @@ final class SettingsPage
 
     public function connect(): void
     {
-        $this->guard('hsrcpay_connect');
+        $this->guard();
+        check_admin_referer('hsrcpay_connect');
         // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- the consent page is on the HSRC Pay dashboard, another host by design.
         wp_redirect($this->connection->authorizeUrl());
         exit;
@@ -79,7 +80,8 @@ final class SettingsPage
 
     public function disconnect(): void
     {
-        $this->guard('hsrcpay_disconnect');
+        $this->guard();
+        check_admin_referer('hsrcpay_disconnect');
         $this->webhooks->removeAll();
         $this->connection->disconnect();
         $this->settings->clear();
@@ -88,7 +90,8 @@ final class SettingsPage
 
     public function save(): void
     {
-        $this->guard('hsrcpay_save');
+        $this->guard();
+        check_admin_referer('hsrcpay_save');
         $accountId = isset($_POST['account_id']) ? sanitize_text_field(wp_unslash($_POST['account_id'])) : '';
         $sandboxId = isset($_POST['sandbox_account_id']) ? sanitize_text_field(wp_unslash($_POST['sandbox_account_id'])) : '';
         $testMode = isset($_POST['test_mode']);
@@ -118,7 +121,7 @@ final class SettingsPage
 
         echo '<div class="wrap"><h1>'.esc_html__('HSRC Pay', 'hsrcpay').'</h1>';
         if (\is_array($notice)) {
-            printf('<div class="notice notice-%s"><p>%s</p></div>', 'error' === $notice['type'] ? 'error' : 'success', esc_html((string) $notice['message']));
+            printf('<div class="notice notice-%s"><p>%s</p></div>', 'error' === $notice['type'] ? 'error' : 'success', wp_kses_post((string) $notice['message']));
         }
 
         if (!$connected) {
@@ -172,7 +175,7 @@ final class SettingsPage
             $this->webhooks->ensure($this->settings->activeAccountId());
         } catch (\Throwable $error) {
             /* translators: %s: error message */
-            return $message.' '.sprintf(__('The webhook could not be registered: %s', 'hsrcpay'), $error->getMessage());
+            return $message.' '.sprintf(__('The webhook could not be registered: %s', 'hsrcpay'), esc_html($error->getMessage()));
         }
 
         return $message;
@@ -187,12 +190,12 @@ final class SettingsPage
         echo '</form>';
     }
 
-    private function guard(string $action): void
+    /** Capability check only: each handler verifies its own nonce inline, where WordPress coding standards look for it. */
+    private function guard(): void
     {
         if (!current_user_can(self::CAPABILITY)) {
             wp_die(esc_html__('You are not allowed to manage HSRC Pay.', 'hsrcpay'), 403);
         }
-        check_admin_referer($action);
     }
 
     private function finish(string $type, string $message): never

@@ -75,13 +75,13 @@ final class Connection
         $flow = get_transient($key);
         delete_transient($key);
         if (!\is_array($flow) || !\is_string($flow['verifier'] ?? null) || ($flow['user_id'] ?? null) !== get_current_user_id()) {
-            throw new ConnectionException(__('The connection request expired or was not started here. Try again.', 'hsrcpay'));
+            throw new ConnectionException(esc_html__('The connection request expired or was not started here. Try again.', 'hsrcpay'));
         }
 
         try {
             $token = $this->oauth()->exchangeCode($code, $flow['verifier'], self::redirectUri());
         } catch (ApiException $error) {
-            throw new ConnectionException($error->getMessage(), $error);
+            throw ConnectionException::from($error);
         }
         $this->store($token);
 
@@ -98,7 +98,7 @@ final class Connection
      */
     public function client(): HsrcpayClient
     {
-        $state = $this->tokens->load() ?? throw new ConnectionException(__('HSRC Pay is not connected.', 'hsrcpay'));
+        $state = $this->tokens->load() ?? throw new ConnectionException(esc_html__('HSRC Pay is not connected.', 'hsrcpay'));
         if ($state->expiresAt - self::EXPIRY_MARGIN <= $this->clock->now()) {
             $state = $this->refresh();
         }
@@ -135,13 +135,13 @@ final class Connection
     {
         for ($step = 0; !$this->tokens->lock(); ++$step) {
             if ($step >= self::LOCK_WAIT_STEPS) {
-                throw new ConnectionException(__('HSRC Pay is busy renewing its connection. Try again in a moment.', 'hsrcpay'));
+                throw new ConnectionException(esc_html__('HSRC Pay is busy renewing its connection. Try again in a moment.', 'hsrcpay'));
             }
             usleep(self::LOCK_WAIT_MICROSECONDS);
         }
 
         try {
-            $state = $this->tokens->load() ?? throw new ConnectionException(__('HSRC Pay is not connected.', 'hsrcpay'));
+            $state = $this->tokens->load() ?? throw new ConnectionException(esc_html__('HSRC Pay is not connected.', 'hsrcpay'));
             if ($state->expiresAt - self::EXPIRY_MARGIN > $this->clock->now()) {
                 return $state;
             }
@@ -151,9 +151,9 @@ final class Connection
                 if (400 === $error->status || 401 === $error->status) {
                     // invalid_grant: the installation was revoked (from the dashboard, or by token reuse).
                     $this->tokens->clear();
-                    throw new ConnectionException(__('HSRC Pay was disconnected. Connect again in Settings > HSRC Pay.', 'hsrcpay'), $error);
+                    throw new ConnectionException(esc_html__('HSRC Pay was disconnected. Connect again in Settings > HSRC Pay.', 'hsrcpay'), $error);
                 }
-                throw new ConnectionException($error->getMessage(), $error);
+                throw ConnectionException::from($error);
             }
 
             return $this->store($token);

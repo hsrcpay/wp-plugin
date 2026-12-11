@@ -169,11 +169,11 @@ final class Orders
     {
         $paymentId = (string) $order->get_transaction_id();
         if ('' === $paymentId) {
-            throw new \RuntimeException(__('This order has no HSRC Pay payment.', 'hsrcpay'));
+            throw new \RuntimeException(esc_html__('This order has no HSRC Pay payment.', 'hsrcpay'));
         }
         $currency = $order->get_currency();
         if (null !== $amount && Money::toMinor($amount, $currency) !== Money::toMinor((string) $order->get_total(), $currency)) {
-            throw new \RuntimeException(__('HSRC Pay refunds the whole payment. Refund the full order total.', 'hsrcpay'));
+            throw new \RuntimeException(esc_html__('HSRC Pay refunds the whole payment. Refund the full order total.', 'hsrcpay'));
         }
 
         $params = '' !== trim($reason)
@@ -203,6 +203,7 @@ final class Orders
         $orders = wc_get_orders([
             'limit' => 1,
             'return' => 'ids',
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- one exact-match lookup per webhook or return.
             'meta_query' => [['key' => self::META_SESSION, 'value' => $sessionId]],
         ]);
 
