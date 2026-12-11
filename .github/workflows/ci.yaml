@@ -48,7 +48,7 @@ jobs:
       - uses: wordpress/plugin-check-action@v1
         with:
           build-dir: build/hsrcpay
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: hsrcpay-zip
           path: dist/hsrcpay.zip
