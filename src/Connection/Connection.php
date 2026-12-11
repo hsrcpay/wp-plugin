@@ -81,6 +81,7 @@ final class Connection
         try {
             $token = $this->oauth()->exchangeCode($code, $flow['verifier'], self::redirectUri());
         } catch (ApiException $error) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- ConnectionException::from() escapes the message.
             throw ConnectionException::from($error);
         }
         $this->store($token);
