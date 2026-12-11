@@ -7,7 +7,11 @@
     "category": "widgets",
     "icon": "money-alt",
     "description": "A button that opens an HSRC Pay payment link.",
-    "keywords": ["payment", "donate", "hsrcpay"],
+    "keywords": [
+        "payment",
+        "donate",
+        "hsrcpay"
+    ],
     "textdomain": "hsrcpay",
     "attributes": {
         "linkId": {
@@ -21,7 +25,11 @@
     },
     "supports": {
         "html": false,
-        "align": ["left", "center", "right"]
+        "align": [
+            "left",
+            "center",
+            "right"
+        ]
     },
     "editorScript": "file:./index.js"
 }
