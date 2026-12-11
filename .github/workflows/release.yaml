@@ -56,7 +56,7 @@ jobs:
       - run: gh release upload "${{ needs.release-please.outputs.tag_name }}" dist/hsrcpay.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: hsrcpay-build
           path: build/hsrcpay
