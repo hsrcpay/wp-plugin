@@ -1,0 +1,83 @@
+name: Release
+
+# release-please keeps one "release PR" up to date from the conventional commits (versions in hsrcpay.php and the
+# block, CHANGELOG.md). Merging it creates the vX.Y.Z tag and the GitHub release; then:
+#   1. zip: builds dist/hsrcpay.zip and attaches it to the release. That zip installs in wp-admin and is the file to
+#      submit at https://wordpress.org/plugins/developers/add/.
+#   2. wordpress-org: once the plugin is approved, deploys the same build to the WordPress.org SVN. Turn it on with
+#      the repository variable WPORG_DEPLOY=true and the secrets SVN_USERNAME and SVN_PASSWORD.
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  zip:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.1"
+          coverage: none
+          tools: composer:v2
+      - run: sh bin/build.sh
+      - uses: wordpress/plugin-check-action@v1
+        with:
+          build-dir: build/hsrcpay
+      - run: gh release upload "${{ needs.release-please.outputs.tag_name }}" dist/hsrcpay.zip --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hsrcpay-build
+          path: build/hsrcpay
+
+  wordpress-org:
+    needs: [release-please, zip]
+    if: needs.release-please.outputs.release_created == 'true' && vars.WPORG_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: hsrcpay-build
+          path: build/hsrcpay
+      - uses: 10up/action-wordpress-plugin-deploy@stable
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SLUG: hsrcpay
+          VERSION: ${{ needs.release-please.outputs.version }}
+          BUILD_DIR: build/hsrcpay
+          ASSETS_DIR: .wordpress-org
