@@ -1,0 +1,6 @@
+/vendor/
+/vendor-prefixed/
+/build/
+/dist/
+/bin/strauss-*.phar
+/.phpunit.cache/
