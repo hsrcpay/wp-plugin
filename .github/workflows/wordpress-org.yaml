@@ -1,0 +1,69 @@
+name: WordPress.org deploy
+
+# Commits a released version to the WordPress.org SVN (trunk, tags/<version> and .wordpress-org/ as assets/).
+# It ships the exact hsrcpay.zip attached to the GitHub release, so SVN gets the same build as the release.
+#   - Release workflow: calls this after release-please creates a release (when WPORG_DEPLOY is true).
+#   - By hand (Actions > WordPress.org deploy > Run workflow): deploys an existing tag, e.g. the first upload of
+#     v0.1.1, or a redeploy. "dry_run" builds the SVN commit and stops before sending it.
+# Needs the secrets SVN_USERNAME and SVN_PASSWORD (WordPress.org > Profile > Account & Security > SVN password).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to deploy (e.g. v0.1.1)"
+        required: true
+        type: string
+      dry_run:
+        description: "Stop before committing to SVN"
+        required: false
+        default: false
+        type: boolean
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      SVN_USERNAME:
+        required: true
+      SVN_PASSWORD:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wordpress-org
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Download the release zip
+        run: |
+          gh release download "$TAG" --pattern hsrcpay.zip --dir dist
+          mkdir -p build
+          unzip -q dist/hsrcpay.zip -d build
+          test -f build/hsrcpay/hsrcpay.php
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+      - name: Check the version matches the plugin header and Stable tag
+        run: |
+          grep -Eq "^ \* Version: +${VERSION}\$" build/hsrcpay/hsrcpay.php
+          grep -Eq "^Stable tag: ${VERSION}\$" build/hsrcpay/readme.txt
+      - uses: 10up/action-wordpress-plugin-deploy@stable
+        with:
+          dry-run: ${{ inputs.dry_run == true }}
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SLUG: hsrcpay
+          VERSION: ${{ env.VERSION }}
+          BUILD_DIR: build/hsrcpay
+          ASSETS_DIR: .wordpress-org

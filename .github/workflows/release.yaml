@@ -4,8 +4,8 @@ name: Release
 # block, CHANGELOG.md). Merging it creates the vX.Y.Z tag and the GitHub release; then:
 #   1. zip: builds dist/hsrcpay.zip and attaches it to the release. That zip installs in wp-admin and is the file to
 #      submit at https://wordpress.org/plugins/developers/add/.
-#   2. wordpress-org: once the plugin is approved, deploys the same build to the WordPress.org SVN. Turn it on with
-#      the repository variable WPORG_DEPLOY=true and the secrets SVN_USERNAME and SVN_PASSWORD.
+#   2. wordpress-org: deploys that same zip to the WordPress.org SVN (.github/workflows/wordpress-org.yaml). Turn it
+#      on with the repository variable WPORG_DEPLOY=true and the secrets SVN_USERNAME and SVN_PASSWORD.
 on:
   push:
     branches: ["main"]
@@ -62,22 +62,13 @@ jobs:
           path: build/hsrcpay
 
   wordpress-org:
+    # Ships the release's hsrcpay.zip to the WordPress.org SVN. Turn it on with the repository variable
+    # WPORG_DEPLOY=true and the secrets SVN_USERNAME and SVN_PASSWORD.
     needs: [release-please, zip]
     if: needs.release-please.outputs.release_created == 'true' && vars.WPORG_DEPLOY == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: hsrcpay-build
-          path: build/hsrcpay
-      - uses: 10up/action-wordpress-plugin-deploy@stable
-        env:
-          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
-          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
-          SLUG: hsrcpay
-          VERSION: ${{ needs.release-please.outputs.version }}
-          BUILD_DIR: build/hsrcpay
-          ASSETS_DIR: .wordpress-org
+    uses: ./.github/workflows/wordpress-org.yaml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets:
+      SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+      SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
