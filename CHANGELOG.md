@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/hsrcpay/wp-plugin/compare/v0.1.1...v1.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* hsrcpay_webhook_* actions receive the event as an array.
+
+### Features
+
+* use the generated PHP SDK, partial refunds and linked customers ([#8](https://github.com/hsrcpay/wp-plugin/issues/8)) ([749f5a8](https://github.com/hsrcpay/wp-plugin/commit/749f5a8959ad7aa1425c0ff8e2da0c41e14858d2))
+
 ## [0.1.1](https://github.com/hsrcpay/wp-plugin/compare/v0.1.0...v0.1.1) (2026-12-11)
 
 
