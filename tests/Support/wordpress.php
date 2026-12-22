@@ -113,9 +113,7 @@ function wc_get_order(int $id): WC_Order|false
 /** @return list<int> */
 function wc_get_orders(array $query): array
 {
-    $wanted = $query['meta_query'][0];
-
-    return array_keys(array_filter(FakeSite::$orders, static fn (WC_Order $order): bool => $order->get_meta($wanted['key']) === $wanted['value']));
+    return array_keys(array_filter(FakeSite::$orders, static fn (WC_Order $order): bool => $order->get_meta($query['meta_key']) === $query['meta_value']));
 }
 
 function wc_create_refund(array $args): object

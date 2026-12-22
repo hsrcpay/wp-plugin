@@ -340,8 +340,11 @@ final class Orders
         $orders = wc_get_orders([
             'limit' => 1,
             'return' => 'ids',
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- one exact-match lookup per webhook or return.
-            'meta_query' => [['key' => self::META_SESSION, 'value' => $sessionId]],
+            // Not `meta_query`: WooCommerce ignores it on the older (post based) order storage and returns the newest order.
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one exact-match lookup per webhook or return.
+            'meta_key' => self::META_SESSION,
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- see above.
+            'meta_value' => $sessionId,
         ]);
 
         return \is_array($orders) && isset($orders[0]) ? (string) $orders[0] : null;
