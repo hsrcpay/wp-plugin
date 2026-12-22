@@ -74,8 +74,8 @@ final class PaymentLinks
         }
         $links = [];
         foreach ($page->data as $link) {
-            if (PaymentLinkStatus::ACTIVE === $link->status) {
-                $links[] = ['id' => $link->id, 'name' => $link->name, 'currency' => $link->currency];
+            if (PaymentLinkStatus::ACTIVE === $link['status']) {
+                $links[] = ['id' => $link['id'], 'name' => $link['name'], 'currency' => $link['currency']];
             }
         }
 

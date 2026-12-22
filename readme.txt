@@ -23,7 +23,7 @@ HSRC Pay is a payment orchestration platform. This plugin connects your site to 
 * HSRC Pay appears as a payment method in the classic checkout and in the Cart and Checkout blocks.
 * Customers pay on the secure HSRC Pay hosted checkout; card data never touches your server.
 * Orders are updated from HSRC Pay (on the customer's return and through webhooks).
-* Full refunds from the WooCommerce order screen.
+* Full and partial refunds from the WooCommerce order screen. Refunds made in HSRC Pay appear on the order.
 * Compatible with High-Performance Order Storage.
 
 **Secure connection**
@@ -35,7 +35,7 @@ You connect the site by approving it in the HSRC Pay dashboard (OAuth). No API k
 This plugin connects to HSRC Pay, the payment service it integrates, operated by Phine Up LLC.
 
 * **Connecting the site:** when an administrator clicks "Connect HSRC Pay", the browser is sent to the HSRC Pay dashboard (https://dashboard.hsrcpay.com) to approve the connection. The site then exchanges the approval for access tokens at https://api.hsrcpay.com, sending the site's address.
-* **Payments:** when a customer pays a WooCommerce order, the order total, currency, order id and number, and the site's return addresses are sent to https://api.hsrcpay.com to open a hosted checkout, and the customer is redirected to it. Refunds send the payment id and the refund reason.
+* **Payments:** when a customer pays a WooCommerce order, the order total, currency, order id and number, and the site's return addresses are sent to https://api.hsrcpay.com to open a hosted checkout, and the customer is redirected to it. For a signed-in customer, their name, e-mail address, country and user id are sent once to create their customer record. Refunds send the payment id, the amount and the refund reason.
 * **Payment buttons:** the button links to https://api.hsrcpay.com/pml/... ; nothing is sent until a visitor clicks it.
 * **Webhooks:** the site registers its webhook address at HSRC Pay and receives payment status updates there.
 
@@ -57,7 +57,7 @@ Yes for webhooks: HSRC Pay only delivers webhooks to https addresses. Without th
 
 = Are partial refunds supported? =
 
-Not yet. Refund the full order total.
+Yes, when the payment provider that took the payment supports them.
 
 == Changelog ==
 

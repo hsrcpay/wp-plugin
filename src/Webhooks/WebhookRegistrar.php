@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace HsrcpayWp\Webhooks;
 
 use HsrcpayWp\Config;
-use HsrcpayWp\Connection\Connection;
+use HsrcpayWp\Connection\ApiClients;
 use HsrcpayWp\Connection\Secrets;
 
 /**
@@ -17,7 +17,7 @@ final class WebhookRegistrar
     public const OPTION = 'hsrcpay_webhooks';
 
     public function __construct(
-        private readonly Connection $connection,
+        private readonly ApiClients $connection,
         private readonly Secrets $secrets,
     ) {
     }
@@ -28,7 +28,7 @@ final class WebhookRegistrar
     }
 
     /**
-     * Creates the webhook of `$accountId` unless this site already has one there. HSRC Pay only delivers to https,
+     * Creates the webhook of `$accountId`, or updates its events when this plugin version needs others. HSRC Pay only delivers to https,
      * so a plain-http site (local development) gets none.
      *
      * @throws \Throwable when the API refuses
@@ -39,17 +39,24 @@ final class WebhookRegistrar
             return false;
         }
         $stored = $this->stored();
-        if (isset($stored[$accountId])) {
+        if (isset($stored[$accountId]) && Config::WEBHOOK_EVENTS === $stored[$accountId]['events']) {
             return true;
         }
         $client = $this->connection->client();
+        if (isset($stored[$accountId])) {
+            $client->webhooks->update($stored[$accountId]['id'], ['enabled_events' => Config::WEBHOOK_EVENTS]);
+            $stored[$accountId]['events'] = Config::WEBHOOK_EVENTS;
+            update_option(self::OPTION, $stored, false);
+
+            return true;
+        }
         $webhook = $client->webhooks->create([
             'account_id' => $accountId,
             'endpoint' => self::endpoint(),
             'enabled_events' => Config::WEBHOOK_EVENTS,
         ]);
-        $secret = $client->webhooks->secret($webhook->id)->secret;
-        $stored[$accountId] = ['id' => $webhook->id, 'secret' => $this->secrets->encrypt($secret)];
+        $secret = $client->webhooks->secret($webhook['id'])['secret'];
+        $stored[$accountId] = ['id' => $webhook['id'], 'secret' => $this->secrets->encrypt($secret), 'events' => Config::WEBHOOK_EVENTS];
         update_option(self::OPTION, $stored, false);
 
         return true;
@@ -85,7 +92,7 @@ final class WebhookRegistrar
     }
 
     /**
-     * @return array<string, array{id: string, secret: string}>
+     * @return array<string, array{id: string, secret: string, events: list<string>}>
      */
     private function stored(): array
     {
@@ -96,7 +103,8 @@ final class WebhookRegistrar
         $valid = [];
         foreach ($stored as $accountId => $entry) {
             if (\is_string($accountId) && \is_array($entry) && \is_string($entry['id'] ?? null) && \is_string($entry['secret'] ?? null)) {
-                $valid[$accountId] = ['id' => $entry['id'], 'secret' => $entry['secret']];
+                $events = \is_array($entry['events'] ?? null) ? array_values(array_filter($entry['events'], 'is_string')) : [];
+                $valid[$accountId] = ['id' => $entry['id'], 'secret' => $entry['secret'], 'events' => $events];
             }
         }
         ksort($valid);
