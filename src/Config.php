@@ -16,14 +16,16 @@ final class Config
     public const DEFAULT_API_BASE_URL = 'https://api.hsrcpay.com';
     public const DEFAULT_DASHBOARD_URL = 'https://dashboard.hsrcpay.com';
 
-    /** Events the webhook endpoint is registered for. */
+    /**
+     * Events the webhook endpoint is registered for. The API refuses the whole registration when one is not in its
+     * public catalog. A partial refund only sends `payment.updated`.
+     */
     public const WEBHOOK_EVENTS = [
-        'checkout_session.authorized',
         'checkout_session.captured',
         'checkout_session.failed',
         'checkout_session.expired',
-        'checkout_session.refunded',
         'payment.succeeded',
+        'payment.updated',
         'payment.refunded',
     ];
 

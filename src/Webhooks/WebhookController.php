@@ -6,16 +6,16 @@ namespace HsrcpayWp\Webhooks;
 
 use HsrcpayWp\Vendor\Hsrcpay\Exception\HsrcpayException;
 use HsrcpayWp\Vendor\Hsrcpay\Exception\WebhookSignatureException;
-use HsrcpayWp\Vendor\Hsrcpay\Webhook\WebhookSignature;
+use HsrcpayWp\Vendor\Hsrcpay\Webhook;
 
 /**
  * `POST /wp-json/hsrcpay/v1/webhook`: checks the signature with the secret of the account the event names, then
  * hands the event to WordPress actions:
  *
- * - `hsrcpay_webhook_event` with the event, for every event
+ * - `hsrcpay_webhook_event` with the event (an array: `id`, `event`, `data`, ...), for every event
  * - `hsrcpay_webhook_{type}`, for example `hsrcpay_webhook_checkout_session.captured`
  *
- * Deliveries are retried; listeners must be idempotent (dedupe on `$event->id`).
+ * Deliveries are retried; listeners must be idempotent (dedupe on `$event['id']`).
  */
 final class WebhookController
 {
@@ -49,7 +49,7 @@ final class WebhookController
         }
 
         try {
-            $event = WebhookSignature::constructEvent($payload, $request->get_header('x_hsrcpay_signature'), $secret);
+            $event = Webhook::constructEvent($payload, $request->get_header('x_hsrcpay_signature'), $secret);
         } catch (WebhookSignatureException) {
             return new \WP_REST_Response(['received' => false, 'error' => 'invalid_signature'], 400);
         } catch (HsrcpayException) {
@@ -58,7 +58,9 @@ final class WebhookController
 
         try {
             do_action('hsrcpay_webhook_event', $event);
-            do_action('hsrcpay_webhook_'.$event->event, $event);
+            if (\is_string($event['event'] ?? null)) {
+                do_action('hsrcpay_webhook_'.$event['event'], $event);
+            }
         } catch (\Throwable $error) {
             // A 500 makes HSRC Pay retry the delivery later.
             return new \WP_REST_Response(['received' => false, 'error' => 'handler_failed'], 500);

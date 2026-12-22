@@ -10,6 +10,7 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
     exit;
 }
 
-foreach (['hsrcpay_connection', 'hsrcpay_refresh_lock', 'hsrcpay_settings', 'hsrcpay_webhooks', 'woocommerce_hsrcpay_settings'] as $hsrcpay_option) {
+foreach (['hsrcpay_connection', 'hsrcpay_refresh_lock', 'hsrcpay_settings', 'hsrcpay_webhooks', 'hsrcpay_version', 'woocommerce_hsrcpay_settings'] as $hsrcpay_option) {
     delete_option($hsrcpay_option);
 }
+delete_metadata('user', 0, '_hsrcpay_customers', '', true);

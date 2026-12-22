@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace HsrcpayWp\WooCommerce;
 
-use HsrcpayWp\Connection\Connection;
+use HsrcpayWp\Connection\ApiClients;
 use HsrcpayWp\Settings;
 use HsrcpayWp\Support\Money;
 use HsrcpayWp\Vendor\Hsrcpay\Enum\CheckoutSessionStatus;
-use HsrcpayWp\Vendor\Hsrcpay\Enum\RefundReason;
-use HsrcpayWp\Vendor\Hsrcpay\Model\CheckoutSession;
-use HsrcpayWp\Vendor\Hsrcpay\Model\WebhookEvent;
+use HsrcpayWp\Vendor\Hsrcpay\Enum\RefundPaymentParamsReason;
+use HsrcpayWp\Vendor\Hsrcpay\Exception\ApiException;
 
 /**
  * Order lifecycle against HSRC Pay: one checkout session per payment attempt, the order status read back from the
@@ -20,11 +19,15 @@ final class Orders
 {
     public const META_SESSION = '_hsrcpay_checkout_session_id';
     public const META_ACCOUNT = '_hsrcpay_account_id';
+    /** The second payment of an order that was paid twice, noted once. */
+    public const META_DUPLICATE = '_hsrcpay_duplicate_payment_id';
     public const RETURN_ENDPOINT = 'hsrcpay_return';
 
     public function __construct(
-        private readonly Connection $connection,
+        private readonly ApiClients $connection,
         private readonly Settings $settings,
+        private readonly Customers $customers,
+        private readonly RefundSync $refunds,
     ) {
     }
 
@@ -35,39 +38,34 @@ final class Orders
     }
 
     /**
-     * Opens a checkout session for the order and returns the hosted checkout URL.
+     * Opens a checkout session for the order and returns the hosted checkout URL. An earlier session of the order is
+     * closed, so the shopper cannot pay twice; when it was already paid, the order is settled and the thank-you page
+     * is returned instead.
      *
      * @throws \RuntimeException when HSRC Pay gives no checkout URL
      */
     public function startCheckout(\WC_Order $order): string
     {
-        $accountId = $this->settings->activeAccountId();
-        $currency = $order->get_currency();
-        $returnUrl = add_query_arg(['order_id' => $order->get_id(), 'key' => $order->get_order_key()], WC()->api_request_url(self::RETURN_ENDPOINT));
+        $previous = (string) $order->get_meta(self::META_SESSION);
+        if ('' !== $previous && $this->settle($order, $previous)) {
+            return $order->get_checkout_order_received_url();
+        }
 
-        $session = $this->connection->client()->checkoutSessions->create([
-            'account_id' => $accountId,
-            'currency' => $currency,
-            'amount' => Money::toMinor((string) $order->get_total(), $currency),
-            'url' => $order->get_checkout_payment_url(),
-            'success_url' => $returnUrl,
-            'cancel_url' => $order->get_cancel_order_url_raw(),
-            'metadata' => [
-                'source' => 'woocommerce',
-                'wc_order_id' => (string) $order->get_id(),
-                'wc_order_number' => (string) $order->get_order_number(),
-                'site_url' => home_url(),
-            ],
-        ]);
-        if (null === $session->checkout_url || '' === $session->checkout_url) {
+        $accountId = $this->settings->activeAccountId();
+        $session = $this->createSession($order, $accountId, $this->customers->idFor($order, $accountId));
+        if ('' === ($session['checkout_url'] ?? '')) {
             throw new \RuntimeException('HSRC Pay returned no checkout URL. Check that the account has an active publishable key.');
         }
 
-        $order->update_meta_data(self::META_SESSION, $session->id);
+        // Saved before the old session is closed: its "expired" webhook must not cancel the order.
+        $order->update_meta_data(self::META_SESSION, $session['id']);
         $order->update_meta_data(self::META_ACCOUNT, $accountId);
         $order->save();
+        if ('' !== $previous) {
+            $this->expire($previous);
+        }
 
-        return $session->checkout_url;
+        return $session['checkout_url'];
     }
 
     /** The shopper's return from the hosted checkout: sync the order, then show the thank-you or the cart. */
@@ -86,22 +84,26 @@ final class Orders
         try {
             $this->sync($order);
         } catch (\Throwable $error) {
-            wc_get_logger()->warning('HSRC Pay return sync failed for order '.$order->get_id().': '.$error->getMessage(), ['source' => 'hsrcpay']);
+            $this->warn('return sync failed for order '.$order->get_id().': '.$error->getMessage());
         }
 
         wp_safe_redirect($order->has_status(['failed', 'cancelled']) ? $order->get_checkout_payment_url() : $order->get_checkout_order_received_url());
         exit;
     }
 
-    /** Checkout session and payment events: find the order from the session's metadata and sync it. */
-    public function handleWebhook(WebhookEvent $event): void
+    /**
+     * Checkout session and payment events: find the order, then read the truth from the API.
+     *
+     * @param array<string, mixed> $event
+     */
+    public function handleWebhook(array $event): void
     {
-        $object = $event->data->object;
+        $object = \is_array($event['data'] ?? null) ? ($event['data']['object'] ?? null) : null;
         if (!\is_array($object)) {
             return;
         }
-        $type = $object['object'] ?? null;
-        $sessionId = 'checkout_session' === $type ? ($object['id'] ?? null) : ($object['checkout_session_id'] ?? null);
+        $isSession = 'checkout_session' === ($object['object'] ?? null);
+        $sessionId = $isSession ? ($object['id'] ?? null) : ($object['checkout_session_id'] ?? null);
         if (!\is_string($sessionId) || '' === $sessionId) {
             return;
         }
@@ -109,8 +111,22 @@ final class Orders
         $metadata = \is_array($object['metadata'] ?? null) ? $object['metadata'] : [];
         $orderId = \is_string($metadata['wc_order_id'] ?? null) ? $metadata['wc_order_id'] : $this->orderIdForSession($sessionId);
         $order = null === $orderId ? null : wc_get_order((int) $orderId);
-        if ($order instanceof \WC_Order && $order->get_meta(self::META_SESSION) === $sessionId) {
+        if (!$order instanceof \WC_Order) {
+            return;
+        }
+        if ($order->get_meta(self::META_SESSION) !== $sessionId) {
+            if ($isSession) {
+                $this->syncEarlierSession($order, $sessionId);
+            }
+
+            return;
+        }
+        // `payment.updated` is frequent: only a refund makes it worth a call.
+        if ('payment.updated' !== ($event['event'] ?? null)) {
             $this->sync($order);
+        }
+        if (!$isSession && (int) ($object['refunded_amount'] ?? 0) > 0) {
+            $this->refunds->sync($order);
         }
     }
 
@@ -125,18 +141,30 @@ final class Orders
             return;
         }
         $session = $this->connection->client()->checkoutSessions->retrieve($sessionId);
-        if ((string) $order->get_id() !== (string) ($session->metadata['wc_order_id'] ?? '')) {
-            return;
+        if ($this->belongsTo($session, $order)) {
+            $this->apply($order, $session);
         }
+    }
 
-        switch ($session->status) {
+    /**
+     * Moves the order to what the session says.
+     *
+     * @param array<string, mixed> $session
+     */
+    private function apply(\WC_Order $order, array $session): void
+    {
+        $paymentId = (string) ($session['payment_id'] ?? '');
+        switch ($session['status']) {
             case CheckoutSessionStatus::COMPLETED:
+                if ('' !== (string) $order->get_transaction_id()) {
+                    break; // settled before, and possibly refunded since
+                }
                 if (!$order->is_paid() && $this->amountMatches($order, $session)) {
-                    $order->payment_complete((string) $session->payment_id);
+                    $order->payment_complete($paymentId);
                     $order->add_order_note(sprintf(
                         /* translators: %s: payment id */
                         __('HSRC Pay payment %s succeeded.', 'hsrcpay'),
-                        (string) $session->payment_id,
+                        $paymentId,
                     ));
                 } elseif (!$order->is_paid()) {
                     $order->update_status('on-hold', __('HSRC Pay was paid a different amount than the order total. Check the payment in the HSRC Pay dashboard.', 'hsrcpay'));
@@ -149,7 +177,8 @@ final class Orders
                 break;
             case CheckoutSessionStatus::EXPIRED:
             case CheckoutSessionStatus::CANCELLED:
-                if ($order->has_status('pending')) {
+                // on-hold: the shopper came back before the payment finished, and it never did.
+                if ($order->has_status(['pending', 'on-hold'])) {
                     $order->update_status('cancelled', __('HSRC Pay checkout expired or was cancelled.', 'hsrcpay'));
                 }
                 break;
@@ -161,9 +190,9 @@ final class Orders
     }
 
     /**
-     * Refunds the order's payment in full.
+     * Refunds `$amount` of the order's payment, or everything left when it is null.
      *
-     * @throws \RuntimeException on a partial amount or an order without an HSRC Pay payment
+     * @throws \RuntimeException on an order without an HSRC Pay payment
      */
     public function refund(\WC_Order $order, ?string $amount, string $reason): void
     {
@@ -172,30 +201,138 @@ final class Orders
             throw new \RuntimeException(esc_html__('This order has no HSRC Pay payment.', 'hsrcpay'));
         }
         $currency = $order->get_currency();
-        if (null !== $amount && Money::toMinor($amount, $currency) !== Money::toMinor((string) $order->get_total(), $currency)) {
-            throw new \RuntimeException(esc_html__('HSRC Pay refunds the whole payment. Refund the full order total.', 'hsrcpay'));
-        }
-
         $params = '' !== trim($reason)
-            ? ['reason' => RefundReason::OTHER, 'reason_other' => mb_substr(trim($reason), 0, 500)]
-            : ['reason' => RefundReason::CUSTOMER_REQUEST];
+            ? ['reason' => RefundPaymentParamsReason::OTHER, 'reason_other' => mb_substr(trim($reason), 0, 500)]
+            : ['reason' => RefundPaymentParamsReason::CUSTOMER_REQUEST];
+        if (null !== $amount) {
+            $params['amount'] = Money::toMinor($amount, $currency);
+        }
         $params['metadata'] = ['source' => 'woocommerce', 'wc_order_id' => (string) $order->get_id()];
         $payment = $this->connection->client()->payments->refund($paymentId, $params);
 
         $order->add_order_note(sprintf(
-            /* translators: 1: payment id, 2: payment status */
-            __('HSRC Pay refunded payment %1$s (status %2$s).', 'hsrcpay'),
-            $payment->id,
-            $payment->status,
+            /* translators: 1: refunded amount so far, 2: currency, 3: payment id */
+            __('HSRC Pay has refunded %1$s %2$s of payment %3$s.', 'hsrcpay'),
+            Money::toMajor((int) $payment['refunded_amount'], $currency),
+            $currency,
+            $payment['id'],
         ));
     }
 
-    private function amountMatches(\WC_Order $order, CheckoutSession $session): bool
+    /**
+     * @return array<string, mixed>
+     */
+    private function createSession(\WC_Order $order, string $accountId, ?string $customerId): array
+    {
+        $currency = $order->get_currency();
+        $params = [
+            'account_id' => $accountId,
+            'currency' => $currency,
+            'amount' => Money::toMinor((string) $order->get_total(), $currency),
+            'url' => $order->get_checkout_payment_url(),
+            'success_url' => add_query_arg(['order_id' => $order->get_id(), 'key' => $order->get_order_key()], WC()->api_request_url(self::RETURN_ENDPOINT)),
+            'cancel_url' => $order->get_cancel_order_url_raw(),
+            'metadata' => [
+                'source' => 'woocommerce',
+                'wc_order_id' => (string) $order->get_id(),
+                'wc_order_number' => (string) $order->get_order_number(),
+                'site_url' => home_url(),
+            ],
+        ];
+        $sessions = $this->connection->client()->checkoutSessions;
+        if (null === $customerId) {
+            return $sessions->create($params);
+        }
+        try {
+            return $sessions->create($params + ['customer_id' => $customerId]);
+        } catch (ApiException $error) {
+            if (!\in_array($error->status, [400, 404, 422], true)) {
+                throw $error;
+            }
+            // The customer may have been deleted at HSRC Pay. The order is still payable without one.
+            $this->customers->forget($order, $accountId);
+
+            return $sessions->create($params);
+        }
+    }
+
+    /** Settles the order when its session was already paid; true means no new checkout. A failed read never blocks one. */
+    private function settle(\WC_Order $order, string $sessionId): bool
+    {
+        try {
+            $session = $this->connection->client()->checkoutSessions->retrieve($sessionId);
+        } catch (\Throwable $error) {
+            $this->warn('previous session check failed for order '.$order->get_id().': '.$error->getMessage());
+
+            return false;
+        }
+        if (CheckoutSessionStatus::COMPLETED !== $session['status'] || !$this->belongsTo($session, $order)) {
+            return false;
+        }
+        $this->apply($order, $session);
+
+        return true;
+    }
+
+    private function expire(string $sessionId): void
+    {
+        try {
+            $this->connection->client()->checkoutSessions->expire($sessionId);
+        } catch (\Throwable $error) {
+            // Already closed, or being paid right now: syncEarlierSession() handles a late payment.
+            $this->warn('session '.$sessionId.' was not closed: '.$error->getMessage());
+        }
+    }
+
+    /**
+     * A session the order has replaced. When it was paid after all, it pays an unpaid order; on a paid one the merchant
+     * is told about the second payment. Two shops can share one HSRC Pay account and use the same order numbers, so the
+     * site must match too.
+     */
+    private function syncEarlierSession(\WC_Order $order, string $sessionId): void
+    {
+        $session = $this->connection->client()->checkoutSessions->retrieve($sessionId);
+        if (CheckoutSessionStatus::COMPLETED !== $session['status'] || !$this->belongsTo($session, $order) || home_url() !== ($session['metadata']['site_url'] ?? '')) {
+            return;
+        }
+        $paymentId = (string) ($session['payment_id'] ?? '');
+        if (!$order->is_paid() && '' === (string) $order->get_transaction_id()) {
+            $order->update_meta_data(self::META_SESSION, $sessionId);
+            $order->save();
+            $this->apply($order, $session);
+        } elseif ($order->get_transaction_id() !== $paymentId && $order->get_meta(self::META_DUPLICATE) !== $paymentId) {
+            $order->update_meta_data(self::META_DUPLICATE, $paymentId);
+            $order->save();
+            $order->add_order_note(sprintf(
+                /* translators: %s: payment id */
+                __('This order was paid twice. Refund the extra payment %s in the HSRC Pay dashboard.', 'hsrcpay'),
+                $paymentId,
+            ));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $session
+     */
+    private function belongsTo(array $session, \WC_Order $order): bool
+    {
+        return (string) $order->get_id() === (string) ($session['metadata']['wc_order_id'] ?? '');
+    }
+
+    /**
+     * @param array<string, mixed> $session
+     */
+    private function amountMatches(\WC_Order $order, array $session): bool
     {
         $currency = $order->get_currency();
 
-        return strtoupper($session->currency) === strtoupper($currency)
-            && $session->final_amount === Money::toMinor((string) $order->get_total(), $currency);
+        return strtoupper((string) $session['currency']) === strtoupper($currency)
+            && (int) ($session['final_amount'] ?? -1) === Money::toMinor((string) $order->get_total(), $currency);
+    }
+
+    private function warn(string $message): void
+    {
+        wc_get_logger()->warning('HSRC Pay '.$message, ['source' => 'hsrcpay']);
     }
 
     private function orderIdForSession(string $sessionId): ?string

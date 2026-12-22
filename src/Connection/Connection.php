@@ -7,10 +7,8 @@ namespace HsrcpayWp\Connection;
 use HsrcpayWp\Config;
 use HsrcpayWp\Settings;
 use HsrcpayWp\Support\Clock;
-use HsrcpayWp\Vendor\Hsrcpay\ClientOptions;
 use HsrcpayWp\Vendor\Hsrcpay\Exception\ApiException;
 use HsrcpayWp\Vendor\Hsrcpay\HsrcpayClient;
-use HsrcpayWp\Vendor\Hsrcpay\Model\InstallationToken;
 use HsrcpayWp\Vendor\Hsrcpay\OAuth\OAuth;
 use HsrcpayWp\Vendor\Hsrcpay\OAuth\Pkce;
 
@@ -18,7 +16,7 @@ use HsrcpayWp\Vendor\Hsrcpay\OAuth\Pkce;
  * The site's OAuth installation: connect (authorization code + PKCE under the plugin's fixed client id), API clients
  * with a fresh access token, and disconnect.
  */
-final class Connection
+final class Connection implements ApiClients
 {
     /** Refresh this many seconds before the access token expires, so a call never starts with a dying token. */
     private const EXPIRY_MARGIN = 60;
@@ -121,9 +119,10 @@ final class Connection
         $this->tokens->clear();
     }
 
-    public static function clientOptions(): ClientOptions
+    /** @return array{base_url: string, timeout: float} */
+    public static function clientOptions(): array
     {
-        return new ClientOptions(baseUrl: Config::apiBaseUrl(), timeout: 20.0);
+        return ['base_url' => Config::apiBaseUrl(), 'timeout' => 20.0];
     }
 
     /**
@@ -163,18 +162,17 @@ final class Connection
         }
     }
 
-    private function store(InstallationToken $token): ConnectionState
+    /**
+     * @param array{installation_id: string, access_token: string, refresh_token: string, expires_in: int, accounts: list<array{account_id: string, ...}>, ...} $token
+     */
+    private function store(array $token): ConnectionState
     {
-        $accounts = [];
-        foreach ($token->accounts as $account) {
-            $accounts[] = $account->account_id;
-        }
         $state = new ConnectionState(
-            $token->installation_id,
-            $token->access_token,
-            $token->refresh_token,
-            $this->clock->now() + $token->expires_in,
-            $accounts,
+            $token['installation_id'],
+            $token['access_token'],
+            $token['refresh_token'],
+            $this->clock->now() + $token['expires_in'],
+            array_column($token['accounts'], 'account_id'),
         );
         $this->tokens->save($state);
 

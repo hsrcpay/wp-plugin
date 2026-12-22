@@ -12,8 +12,10 @@ use HsrcpayWp\PaymentLinks\PaymentLinks;
 use HsrcpayWp\Support\SystemClock;
 use HsrcpayWp\Webhooks\WebhookController;
 use HsrcpayWp\Webhooks\WebhookRegistrar;
+use HsrcpayWp\WooCommerce\Customers;
 use HsrcpayWp\WooCommerce\Module;
 use HsrcpayWp\WooCommerce\Orders;
+use HsrcpayWp\WooCommerce\RefundSync;
 
 /**
  * Composition root: builds the services once and hooks them into WordPress. The WooCommerce module is wired only
@@ -21,6 +23,9 @@ use HsrcpayWp\WooCommerce\Orders;
  */
 final class Plugin
 {
+    /** The plugin version whose webhook is registered. */
+    private const VERSION_OPTION = 'hsrcpay_version';
+
     private static ?self $instance = null;
 
     private function __construct(
@@ -41,7 +46,12 @@ final class Plugin
         $settings = new Settings();
         $connection = new Connection(new TokenStore($secrets, $clock), $settings, $clock);
         $webhooks = new WebhookRegistrar($connection, $secrets);
-        self::$instance = new self($settings, $connection, $webhooks, new Orders($connection, $settings));
+        self::$instance = new self(
+            $settings,
+            $connection,
+            $webhooks,
+            new Orders($connection, $settings, new Customers($connection), new RefundSync($connection, $clock)),
+        );
 
         Module::declareCompatibility($pluginFile);
         add_action('plugins_loaded', [self::$instance, 'wire']);
@@ -70,9 +80,27 @@ final class Plugin
         add_action('init', [$paymentLinks, 'register']);
         $controller = new WebhookController($this->webhooks);
         add_action('rest_api_init', [$controller, 'register']);
+        add_action('admin_init', [$this, 'upgrade']);
 
         if (Module::isWooCommerceActive()) {
             (new Module($this->orders))->register();
+        }
+    }
+
+    /**
+     * @internal runs on `admin_init`: after a plugin update, brings the registered webhook up to date once. A failure is
+     * tried again an hour later.
+     */
+    public function upgrade(): void
+    {
+        if (HSRCPAY_WP_VERSION === get_option(self::VERSION_OPTION) || !$this->connection->isConnected() || false !== get_transient(self::VERSION_OPTION)) {
+            return;
+        }
+        try {
+            $this->webhooks->ensure($this->settings->activeAccountId());
+            update_option(self::VERSION_OPTION, HSRCPAY_WP_VERSION, false);
+        } catch (\Throwable) {
+            set_transient(self::VERSION_OPTION, '1', HOUR_IN_SECONDS);
         }
     }
 }

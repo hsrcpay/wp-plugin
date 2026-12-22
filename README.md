@@ -5,7 +5,8 @@ One plugin for every WordPress site:
 - **Any site:** the "HSRC Pay payment button" block and the `[hsrcpay_payment_link id="pml_..." label="Pay now"]`
   shortcode open an HSRC Pay payment link (`<api>/pml/<id>`, a hosted checkout).
 - **WooCommerce (loaded only when WooCommerce is active):** a payment method for the classic and the block checkout,
-  order status synced from the API (shopper return + webhooks), full refunds, HPOS compatible.
+  order status synced from the API (shopper return + webhooks), full and partial refunds in both directions, the
+  signed-in shopper linked to an HSRC Pay customer, HPOS compatible.
 
 Built on the official PHP SDK ([`hsrcpay/hsrcpay-php`](https://github.com/hsrcpay/php-sdk)).
 
@@ -24,6 +25,14 @@ entered or stored. Settings > HSRC Pay > Connect sends the admin to the dashboar
   `hsrcpay_webhook_event` and `hsrcpay_webhook_{type}` actions.
 
 `HSRCPAY_API_BASE_URL` and `HSRCPAY_DASHBOARD_URL` in `wp-config.php` point the plugin at another environment.
+
+## Not built
+
+- **Customer wallets** (pay with balance, refund to balance, top-up): the `wordpress` integration has no `wallet`
+  permission at HSRC Pay.
+- **Authorize now, capture later:** the integration has no payment `capture` permission.
+- **Subscriptions and saved cards:** need off-session charges, which no live HSRC Pay provider supports yet.
+- Coupons, taxes and line items are not sent: HSRC Pay gets the order total.
 
 ## Development
 

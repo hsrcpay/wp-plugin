@@ -90,7 +90,7 @@ final class Gateway extends \WC_Payment_Gateway
     }
 
     /**
-     * Full refunds only: the API refunds a payment as a whole.
+     * Refunds the whole order or a part of it.
      *
      * @param int        $order_id
      * @param float|null $amount
