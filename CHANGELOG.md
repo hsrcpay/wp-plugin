@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/hsrcpay/wp-plugin/compare/v1.0.0...v2.0.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* store connection_id and use PHP SDK 4 ([#11](https://github.com/hsrcpay/wp-plugin/issues/11))
+
+### Features
+
+* store connection_id and use PHP SDK 4 ([#11](https://github.com/hsrcpay/wp-plugin/issues/11)) ([bb9c815](https://github.com/hsrcpay/wp-plugin/commit/bb9c8158cd588fc9a4bfe8c9d20580bb3e981dec))
+
 ## [1.0.0](https://github.com/hsrcpay/wp-plugin/compare/v0.1.1...v1.0.0) (2026-12-22)
 
 
