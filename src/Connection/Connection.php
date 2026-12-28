@@ -163,12 +163,12 @@ final class Connection implements ApiClients
     }
 
     /**
-     * @param array{installation_id: string, access_token: string, refresh_token: string, expires_in: int, accounts: list<array{account_id: string, ...}>, ...} $token
+     * @param array{connection_id: string, access_token: string, refresh_token: string, expires_in: int, accounts: list<array{account_id: string, ...}>, ...} $token
      */
     private function store(array $token): ConnectionState
     {
         $state = new ConnectionState(
-            $token['installation_id'],
+            $token['connection_id'],
             $token['access_token'],
             $token['refresh_token'],
             $this->clock->now() + $token['expires_in'],

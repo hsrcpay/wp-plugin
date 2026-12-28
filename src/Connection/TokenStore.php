@@ -27,7 +27,7 @@ final class TokenStore
     {
         wp_cache_delete(self::OPTION, 'options');
         $stored = get_option(self::OPTION);
-        if (!\is_array($stored) || !isset($stored['installation_id'], $stored['access_token'], $stored['refresh_token'], $stored['expires_at'])) {
+        if (!\is_array($stored) || !isset($stored['access_token'], $stored['refresh_token'], $stored['expires_at'])) {
             return null;
         }
         $access = $this->secrets->decrypt((string) $stored['access_token']);
@@ -37,13 +37,14 @@ final class TokenStore
         }
         $accounts = isset($stored['account_ids']) && \is_array($stored['account_ids']) ? array_values(array_filter($stored['account_ids'], 'is_string')) : [];
 
-        return new ConnectionState((string) $stored['installation_id'], $access, $refresh, (int) $stored['expires_at'], $accounts);
+
+        return new ConnectionState((string) ($stored['connection_id'] ?? ''), $access, $refresh, (int) $stored['expires_at'], $accounts);
     }
 
     public function save(ConnectionState $state): void
     {
         update_option(self::OPTION, [
-            'installation_id' => $state->installationId,
+            'connection_id' => $state->connectionId,
             'access_token' => $this->secrets->encrypt($state->accessToken),
             'refresh_token' => $this->secrets->encrypt($state->refreshToken),
             'expires_at' => $state->expiresAt,
