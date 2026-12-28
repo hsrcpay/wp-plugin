@@ -7,8 +7,8 @@ namespace HsrcpayWp\Connection;
 use HsrcpayWp\Support\Clock;
 
 /**
- * Keeps the installation tokens in wp_options, encrypted, and serialises refreshes across PHP processes. A refresh
- * token works once and reusing it revokes the installation, so two requests must never refresh at the same time.
+ * Keeps the connection tokens in wp_options, encrypted, and serialises refreshes across PHP processes. A refresh
+ * token works once and reusing it revokes the connection, so two requests must never refresh at the same time.
  */
 final class TokenStore
 {
@@ -27,7 +27,7 @@ final class TokenStore
     {
         wp_cache_delete(self::OPTION, 'options');
         $stored = get_option(self::OPTION);
-        if (!\is_array($stored) || !isset($stored['installation_id'], $stored['access_token'], $stored['refresh_token'], $stored['expires_at'])) {
+        if (!\is_array($stored) || !isset($stored['connection_id'], $stored['access_token'], $stored['refresh_token'], $stored['expires_at'])) {
             return null;
         }
         $access = $this->secrets->decrypt((string) $stored['access_token']);
@@ -37,13 +37,14 @@ final class TokenStore
         }
         $accounts = isset($stored['account_ids']) && \is_array($stored['account_ids']) ? array_values(array_filter($stored['account_ids'], 'is_string')) : [];
 
-        return new ConnectionState((string) $stored['installation_id'], $access, $refresh, (int) $stored['expires_at'], $accounts);
+
+        return new ConnectionState((string) $stored['connection_id'], $access, $refresh, (int) $stored['expires_at'], $accounts);
     }
 
     public function save(ConnectionState $state): void
     {
         update_option(self::OPTION, [
-            'installation_id' => $state->installationId,
+            'connection_id' => $state->connectionId,
             'access_token' => $this->secrets->encrypt($state->accessToken),
             'refresh_token' => $this->secrets->encrypt($state->refreshToken),
             'expires_at' => $state->expiresAt,

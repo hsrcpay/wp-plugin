@@ -19,7 +19,7 @@ entered or stored. Settings > HSRC Pay > Connect sends the admin to the dashboar
 
 - Tokens live in `wp_options`, encrypted with a key derived from the site's auth salt (`src/Connection/Secrets.php`).
 - Access tokens last 15 minutes; refresh tokens rotate on every use. Refreshes run under a database lock
-  (`TokenStore::lock`), because reusing a refresh token revokes the installation.
+  (`TokenStore::lock`), because reusing a refresh token revokes the connection.
 - Test mode sends calls to a sandbox account (`ac_test_...`) of the connected live account.
 - A webhook per used account points at `/wp-json/hsrcpay/v1/webhook` (https sites only). Verified events fire
   `hsrcpay_webhook_event` and `hsrcpay_webhook_{type}` actions.

@@ -1,6 +1,6 @@
 <?php
 /**
- * Deleting the plugin removes everything it stored on the site. The installation at HSRC Pay is revoked by
+ * Deleting the plugin removes everything it stored on the site. The connection at HSRC Pay is revoked by
  * "Disconnect" in Settings > HSRC Pay, or by removing the site in the HSRC Pay dashboard.
  */
 

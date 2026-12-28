@@ -81,11 +81,11 @@ final class WebhookRegistrar
                     try {
                         $client->webhooks->delete($entry['id']);
                     } catch (\Throwable) {
-                        // Already gone, or the account was removed from the installation.
+                        // Already gone, or the account was removed from the connection.
                     }
                 }
             } catch (\Throwable) {
-                // Not connected any more: revoking the installation stops the deliveries' authority anyway.
+                // Not connected any more: revoking the connection stops the deliveries' authority anyway.
             }
         }
         delete_option(self::OPTION);

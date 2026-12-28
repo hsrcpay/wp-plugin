@@ -13,7 +13,7 @@ use HsrcpayWp\Vendor\Hsrcpay\OAuth\OAuth;
 use HsrcpayWp\Vendor\Hsrcpay\OAuth\Pkce;
 
 /**
- * The site's OAuth installation: connect (authorization code + PKCE under the plugin's fixed client id), API clients
+ * The site's OAuth connection: connect (authorization code + PKCE under the plugin's fixed client id), API clients
  * with a fresh access token, and disconnect.
  */
 final class Connection implements ApiClients
@@ -93,7 +93,7 @@ final class Connection implements ApiClients
     /**
      * An API client with a valid access token, refreshing it first when it is about to expire.
      *
-     * @throws ConnectionException when the site is not connected or the installation was revoked
+     * @throws ConnectionException when the site is not connected or the connection was revoked
      */
     public function client(): HsrcpayClient
     {
@@ -105,7 +105,7 @@ final class Connection implements ApiClients
         return HsrcpayClient::withAccessToken($state->accessToken, self::clientOptions());
     }
 
-    /** Revokes the installation at HSRC Pay (best effort) and forgets every credential on the site. */
+    /** Revokes the connection at HSRC Pay (best effort) and forgets every credential on the site. */
     public function disconnect(): void
     {
         $state = $this->tokens->load();
@@ -149,7 +149,7 @@ final class Connection implements ApiClients
                 $token = $this->oauth()->refresh($state->refreshToken);
             } catch (ApiException $error) {
                 if (400 === $error->status || 401 === $error->status) {
-                    // invalid_grant: the installation was revoked (from the dashboard, or by token reuse).
+                    // invalid_grant: the connection was revoked (from the dashboard, or by token reuse).
                     $this->tokens->clear();
                     throw new ConnectionException(esc_html__('HSRC Pay was disconnected. Connect again in Settings > HSRC Pay.', 'hsrcpay'), $error);
                 }
@@ -163,12 +163,12 @@ final class Connection implements ApiClients
     }
 
     /**
-     * @param array{installation_id: string, access_token: string, refresh_token: string, expires_in: int, accounts: list<array{account_id: string, ...}>, ...} $token
+     * @param array{connection_id: string, access_token: string, refresh_token: string, expires_in: int, accounts: list<array{account_id: string, ...}>, ...} $token
      */
     private function store(array $token): ConnectionState
     {
         $state = new ConnectionState(
-            $token['installation_id'],
+            $token['connection_id'],
             $token['access_token'],
             $token['refresh_token'],
             $this->clock->now() + $token['expires_in'],

@@ -10,7 +10,7 @@ use HsrcpayWp\Vendor\Hsrcpay\HsrcpayClient;
 interface ApiClients
 {
     /**
-     * @throws ConnectionException when the site is not connected or the installation was revoked
+     * @throws ConnectionException when the site is not connected or the connection was revoked
      */
     public function client(): HsrcpayClient;
 }

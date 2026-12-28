@@ -6,7 +6,7 @@ namespace HsrcpayWp;
 
 /**
  * Merchant choices: which granted account the site uses, and the sandbox. Sandbox accounts (`ac_test_...`) belong to
- * a live account; the installation reaches them through it.
+ * a live account; the connection reaches them through it.
  */
 final class Settings
 {
